@@ -63,3 +63,30 @@ export const GetAnalysisHistoryResponseItem = zod.object({
 export const GetAnalysisHistoryResponse = zod.array(
   GetAnalysisHistoryResponseItem,
 );
+
+/**
+ * Returns the full analysis record for a given history item
+ * @summary Get full analysis details by ID
+ */
+export const GetAnalysisByIdParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const getAnalysisByIdResponseDangerScoreMin = 0;
+export const getAnalysisByIdResponseDangerScoreMax = 100;
+
+export const GetAnalysisByIdResponse = zod.object({
+  id: zod.string(),
+  message: zod.string(),
+  classification: zod.enum(["safe", "suspicious", "scam"]),
+  dangerScore: zod
+    .number()
+    .min(getAnalysisByIdResponseDangerScoreMin)
+    .max(getAnalysisByIdResponseDangerScoreMax),
+  explanation: zod.string(),
+  scamIndicators: zod.array(zod.string()),
+  scamType: zod.string(),
+  consequenceSimulation: zod.string(),
+  actionSteps: zod.array(zod.string()),
+  analyzedAt: zod.coerce.date(),
+});

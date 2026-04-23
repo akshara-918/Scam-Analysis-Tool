@@ -17,6 +17,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AnalysisDetail,
   AnalysisHistoryItem,
   AnalysisResult,
   AnalyzeMessageBody,
@@ -263,6 +264,94 @@ export function useGetAnalysisHistory<
   request?: SecondParameter<typeof customFetch>;
 }): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetAnalysisHistoryQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * Returns the full analysis record for a given history item
+ * @summary Get full analysis details by ID
+ */
+export const getGetAnalysisByIdUrl = (id: string) => {
+  return `/api/scam/history/${id}`;
+};
+
+export const getAnalysisById = async (
+  id: string,
+  options?: RequestInit,
+): Promise<AnalysisDetail> => {
+  return customFetch<AnalysisDetail>(getGetAnalysisByIdUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAnalysisByIdQueryKey = (id: string) => {
+  return [`/api/scam/history/${id}`] as const;
+};
+
+export const getGetAnalysisByIdQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAnalysisById>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAnalysisById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAnalysisByIdQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAnalysisById>>> = ({
+    signal,
+  }) => getAnalysisById(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAnalysisById>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAnalysisByIdQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAnalysisById>>
+>;
+export type GetAnalysisByIdQueryError = ErrorType<void>;
+
+/**
+ * @summary Get full analysis details by ID
+ */
+
+export function useGetAnalysisById<
+  TData = Awaited<ReturnType<typeof getAnalysisById>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAnalysisById>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAnalysisByIdQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

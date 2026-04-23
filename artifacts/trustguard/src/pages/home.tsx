@@ -5,7 +5,7 @@ import {
   CheckCircle2, ChevronRight, Info, ImagePlus, X, ExternalLink, BarChart2,
 } from "lucide-react";
 import {
-  useAnalyzeMessage, useGetAnalysisHistory, getGetAnalysisHistoryQueryKey,
+  useAnalyzeMessage, useGetAnalysisHistory, useGetAnalysisById, getGetAnalysisHistoryQueryKey,
   AnalyzeMessageBodyMode, AnalysisResult,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,6 +17,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Language, translations } from "@/lib/translations";
@@ -43,6 +45,7 @@ export default function Home() {
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isImageAnalyzing, setIsImageAnalyzing] = useState(false);
   const [stats, setStats] = useState<ScamStats | null>(null);
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
 
   const t = translations[language];
 
@@ -55,6 +58,10 @@ export default function Home() {
   const analyzeMutation = useAnalyzeMessage();
   const queryClient = useQueryClient();
   const { data: history, isLoading: historyLoading } = useGetAnalysisHistory();
+  const { data: historyDetail, isLoading: detailLoading, isError: detailError } = useGetAnalysisById(
+    selectedHistoryId ?? "",
+    { query: { enabled: !!selectedHistoryId } }
+  );
   const recognitionRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -625,10 +632,9 @@ export default function Home() {
                   key={item.id}
                   className="overflow-hidden cursor-pointer hover:shadow-md transition-all group"
                   onClick={() => {
-                    setMessage(item.messagePreview);
-                    clearImage();
-                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    setSelectedHistoryId(item.id);
                   }}
+                  data-testid={`history-item-${item.id}`}
                 >
                   <div className="flex items-stretch">
                     <div className={cn(
@@ -668,6 +674,131 @@ export default function Home() {
           )}
         </div>
       </main>
+
+      {/* History Detail Dialog */}
+      <Dialog open={!!selectedHistoryId} onOpenChange={(open) => { if (!open) setSelectedHistoryId(null); }}>
+        <DialogContent className="max-w-2xl w-full p-0 overflow-hidden" data-testid="history-detail-dialog">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Analysis Detail</DialogTitle>
+          </DialogHeader>
+          <ScrollArea className="max-h-[90vh]">
+            {detailLoading && (
+              <div className="p-8 space-y-4">
+                <Skeleton className="h-28 w-full rounded-xl" />
+                <Skeleton className="h-24 w-full rounded-xl" />
+                <Skeleton className="h-24 w-full rounded-xl" />
+              </div>
+            )}
+            {detailError && !detailLoading && (
+              <div className="p-8 flex flex-col items-center gap-4 text-center">
+                <AlertTriangle className="w-10 h-10 text-destructive" />
+                <p className="font-semibold text-foreground">Could not load analysis details</p>
+                <p className="text-sm text-muted-foreground">The record may have been removed or is unavailable.</p>
+                <Button variant="outline" size="sm" onClick={() => setSelectedHistoryId(null)}>Close</Button>
+              </div>
+            )}
+            {historyDetail && !detailLoading && !detailError && (
+              <div>
+                <div className={cn(
+                  "p-6 text-white flex items-start gap-4",
+                  historyDetail.classification === 'scam' ? "bg-destructive" :
+                  historyDetail.classification === 'suspicious' ? "bg-warning text-warning-foreground" :
+                  "bg-success"
+                )}>
+                  {historyDetail.classification === 'scam' && <AlertTriangle className="w-12 h-12 shrink-0" />}
+                  {historyDetail.classification === 'suspicious' && <Info className="w-12 h-12 shrink-0" />}
+                  {historyDetail.classification === 'safe' && <ShieldCheck className="w-12 h-12 shrink-0" />}
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between mb-2 gap-2">
+                      <h2 className="text-2xl font-extrabold uppercase tracking-tight">
+                        {classificationLabel(historyDetail.classification)}
+                      </h2>
+                      <Badge variant="outline" className="bg-white/20 text-white border-white/30 text-sm py-1 shrink-0">
+                        {historyDetail.scamType}
+                      </Badge>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-sm font-semibold">
+                        <span>{t.dangerScore}</span>
+                        <span>{historyDetail.dangerScore}/100</span>
+                      </div>
+                      <Progress
+                        value={historyDetail.dangerScore}
+                        className="h-3 bg-black/20 [&>div]:bg-white"
+                      />
+                    </div>
+
+                    <p className="mt-3 text-xs text-white/70">
+                      {new Date(historyDetail.analyzedAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-6 space-y-6 bg-card">
+                  <div className="space-y-2">
+                    <h3 className="font-bold text-sm text-muted-foreground uppercase tracking-wider">{t.pasteMessage}</h3>
+                    <p className="text-sm bg-muted/50 p-3 rounded-xl text-foreground break-words">
+                      "{historyDetail.message}"
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h3 className="font-bold text-lg flex items-center gap-2">
+                      {t.whatItMeans}
+                    </h3>
+                    <p className="text-muted-foreground leading-relaxed bg-muted/50 p-4 rounded-xl">
+                      {historyDetail.explanation}
+                    </p>
+                  </div>
+
+                  <div className="grid md:grid-cols-2 gap-6">
+                    <div className="space-y-3">
+                      <h3 className="font-bold text-base text-destructive flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4" /> {t.redFlags}
+                      </h3>
+                      <ul className="space-y-2">
+                        {historyDetail.scamIndicators.map((ind, i) => (
+                          <li key={i} className="flex items-start gap-2 text-sm bg-destructive/5 text-destructive-foreground p-3 rounded-lg border border-destructive/10">
+                            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-destructive" />
+                            <span>{ind}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="space-y-3">
+                      <h3 className="font-bold text-base text-primary flex items-center gap-2">
+                        <Info className="w-4 h-4" /> {t.ifYouTrust}
+                      </h3>
+                      <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 text-sm text-foreground">
+                        {historyDetail.consequenceSimulation}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4 pt-4 border-t">
+                    <h3 className="font-bold text-lg flex items-center gap-2">
+                      <CheckCircle2 className="w-5 h-5 text-primary" /> {t.actionPlan}
+                    </h3>
+                    <div className="space-y-3">
+                      {historyDetail.actionSteps.map((step, i) => (
+                        <div key={i} className="flex items-start gap-4 p-4 bg-muted rounded-xl">
+                          <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 font-bold">
+                            {i + 1}
+                          </div>
+                          <p className="font-medium pt-1 text-foreground">{step}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

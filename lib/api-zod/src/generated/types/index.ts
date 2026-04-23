@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./analysisDetail";
+export * from "./analysisDetailClassification";
 export * from "./analysisHistoryItem";
 export * from "./analysisHistoryItemClassification";
 export * from "./analysisResult";

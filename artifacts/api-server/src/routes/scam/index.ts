@@ -6,7 +6,7 @@ import {
 } from "@workspace/api-zod";
 import { db } from "@workspace/db";
 import { analyses } from "@workspace/db";
-import { desc, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 
 const scamRouter = Router();
 
@@ -299,6 +299,38 @@ scamRouter.get("/scam/history", async (req, res) => {
   } catch (error) {
     req.log?.error({ error }, "Failed to fetch analysis history");
     res.status(500).json({ error: "Failed to fetch analysis history" });
+  }
+});
+
+scamRouter.get("/scam/history/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const [row] = await db
+      .select()
+      .from(analyses)
+      .where(eq(analyses.id, id))
+      .limit(1);
+
+    if (!row) {
+      res.status(404).json({ error: "Analysis not found" });
+      return;
+    }
+
+    res.json({
+      id: row.id,
+      message: row.message,
+      classification: row.classification,
+      dangerScore: row.dangerScore,
+      explanation: row.explanation,
+      scamIndicators: row.scamIndicators,
+      scamType: row.scamType,
+      consequenceSimulation: row.consequenceSimulation,
+      actionSteps: row.actionSteps,
+      analyzedAt: row.analyzedAt.toISOString(),
+    });
+  } catch (error) {
+    req.log?.error({ error }, "Failed to fetch analysis detail");
+    res.status(500).json({ error: "Failed to fetch analysis detail" });
   }
 });
 

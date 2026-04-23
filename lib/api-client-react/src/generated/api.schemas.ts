@@ -83,3 +83,29 @@ export interface AnalysisHistoryItem {
   scamType: string;
   analyzedAt: string;
 }
+
+export type AnalysisDetailClassification =
+  (typeof AnalysisDetailClassification)[keyof typeof AnalysisDetailClassification];
+
+export const AnalysisDetailClassification = {
+  safe: "safe",
+  suspicious: "suspicious",
+  scam: "scam",
+} as const;
+
+export interface AnalysisDetail {
+  id: string;
+  message: string;
+  classification: AnalysisDetailClassification;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  dangerScore: number;
+  explanation: string;
+  scamIndicators: string[];
+  scamType: string;
+  consequenceSimulation: string;
+  actionSteps: string[];
+  analyzedAt: string;
+}

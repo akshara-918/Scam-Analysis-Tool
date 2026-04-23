@@ -60,6 +60,27 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/AnalysisHistoryItem"
+  /scam/history/{id}:
+    get:
+      operationId: getAnalysisById
+      tags: [scam]
+      summary: Get full analysis details by ID
+      description: Returns the full analysis record for a given history item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full analysis detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisDetail"
+        "404":
+          description: Analysis not found
 components:
   schemas:
     HealthStatus:
@@ -148,4 +169,46 @@ components:
         - classification
         - dangerScore
         - scamType
+        - analyzedAt
+    AnalysisDetail:
+      type: object
+      properties:
+        id:
+          type: string
+        message:
+          type: string
+        classification:
+          type: string
+          enum: [safe, suspicious, scam]
+        dangerScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        explanation:
+          type: string
+        scamIndicators:
+          type: array
+          items:
+            type: string
+        scamType:
+          type: string
+        consequenceSimulation:
+          type: string
+        actionSteps:
+          type: array
+          items:
+            type: string
+        analyzedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - message
+        - classification
+        - dangerScore
+        - explanation
+        - scamIndicators
+        - scamType
+        - consequenceSimulation
+        - actionSteps
         - analyzedAt
