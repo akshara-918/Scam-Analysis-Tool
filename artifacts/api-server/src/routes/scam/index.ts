@@ -6,7 +6,7 @@ import {
 } from "@workspace/api-zod";
 import { db } from "@workspace/db";
 import { analyses } from "@workspace/db";
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 
 const scamRouter = Router();
 
@@ -20,22 +20,14 @@ function getStylePrompt(mode: string): string {
   }
 }
 
-scamRouter.post("/scam/analyze", async (req, res) => {
-  const parsed = AnalyzeMessageBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "Invalid request body", details: parsed.error.errors });
-    return;
-  }
-
-  const { message, mode, language } = parsed.data;
+function buildAnalysisPrompt(message: string, mode: string, language?: string): string {
   const stylePrompt = getStylePrompt(mode);
   const isHindi = language === "hindi";
-
   const languageInstruction = isHindi
     ? `IMPORTANT: Respond entirely in Hindi (Devanagari script). All text fields — explanation, scamIndicators, scamType, consequenceSimulation, and actionSteps — must be written in Hindi. Use simple, everyday Hindi that common people can understand.`
     : `Respond in English.`;
 
-  const prompt = `You are TrustGuard AI+, an advanced AI Scam Detection Assistant for Indian users. Millions of Indians receive scam messages on WhatsApp, SMS, and email daily.
+  return `You are TrustGuard AI+, an advanced AI Scam Detection Assistant for Indian users. Millions of Indians receive scam messages on WhatsApp, SMS, and email daily.
 
 ${stylePrompt}
 
@@ -63,6 +55,53 @@ Rules:
 
 Message to analyze:
 "${message}"`;
+}
+
+async function parseAndSaveResult(content: string, message: string) {
+  let parsed_result: {
+    classification: "safe" | "suspicious" | "scam";
+    dangerScore: number;
+    explanation: string;
+    scamIndicators: string[];
+    scamType: string;
+    consequenceSimulation: string;
+    actionSteps: string[];
+  };
+  try {
+    parsed_result = JSON.parse(content);
+  } catch {
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      throw new Error("Could not parse AI response as JSON");
+    }
+    parsed_result = JSON.parse(jsonMatch[0]);
+  }
+
+  const record = {
+    id: randomUUID(),
+    message,
+    classification: parsed_result.classification,
+    dangerScore: parsed_result.dangerScore,
+    explanation: parsed_result.explanation,
+    scamIndicators: parsed_result.scamIndicators ?? [],
+    scamType: parsed_result.scamType ?? "Unknown",
+    consequenceSimulation: parsed_result.consequenceSimulation ?? "",
+    actionSteps: parsed_result.actionSteps ?? [],
+  };
+
+  const [inserted] = await db.insert(analyses).values(record).returning();
+  return inserted;
+}
+
+scamRouter.post("/scam/analyze", async (req, res) => {
+  const parsed = AnalyzeMessageBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid request body", details: parsed.error.errors });
+    return;
+  }
+
+  const { message, mode, language } = parsed.data;
+  const prompt = buildAnalysisPrompt(message, mode, language);
 
   try {
     const response = await openai.chat.completions.create({
@@ -72,8 +111,89 @@ Message to analyze:
     });
 
     const content = response.choices[0]?.message?.content ?? "{}";
-    
+    const inserted = await parseAndSaveResult(content, message);
+
+    res.json({
+      id: inserted.id,
+      classification: inserted.classification,
+      dangerScore: inserted.dangerScore,
+      explanation: inserted.explanation,
+      scamIndicators: inserted.scamIndicators,
+      scamType: inserted.scamType,
+      consequenceSimulation: inserted.consequenceSimulation,
+      actionSteps: inserted.actionSteps,
+      analyzedAt: inserted.analyzedAt.toISOString(),
+    });
+  } catch (error) {
+    req.log?.error({ error }, "Failed to analyze message");
+    res.status(500).json({ error: "Failed to analyze message" });
+  }
+});
+
+scamRouter.post("/scam/analyze-image", async (req, res) => {
+  const { imageBase64, mimeType, mode, language } = req.body;
+
+  if (!imageBase64 || !mimeType || !mode) {
+    res.status(400).json({ error: "Missing required fields: imageBase64, mimeType, mode" });
+    return;
+  }
+
+  const stylePrompt = getStylePrompt(mode);
+  const isHindi = language === "hindi";
+  const languageInstruction = isHindi
+    ? `IMPORTANT: Respond entirely in Hindi (Devanagari script). All fields must be written in Hindi.`
+    : `Respond in English.`;
+
+  const visionPrompt = `You are TrustGuard AI+, an AI scam detection assistant for Indian users.
+
+${stylePrompt}
+
+${languageInstruction}
+
+The image above contains a screenshot of a message (WhatsApp, SMS, email, or other). 
+
+First, read all the text visible in the image carefully. Then analyze it for scam indicators.
+
+Respond with ONLY a valid JSON object (no markdown, no code blocks, just raw JSON):
+
+{
+  "extractedText": "<the full text you read from the image>",
+  "classification": "safe" | "suspicious" | "scam",
+  "dangerScore": <integer 0-100>,
+  "explanation": "<clear explanation>",
+  "scamIndicators": ["<indicator 1>", "<indicator 2>", ...],
+  "scamType": "<type: e.g. UPI Fraud, Job Scam, Lottery Scam, Bank Phishing, OTP Fraud, KYC Scam, Fake Prize, Investment Fraud, Safe Message, etc.>",
+  "consequenceSimulation": "<what may happen if the user trusts this>",
+  "actionSteps": ["<action 1>", "<action 2>", "<action 3>"]
+}
+
+Rules:
+- dangerScore: 0-20 = Safe, 21-50 = Suspicious, 51-100 = Scam
+- classification must match dangerScore range
+- scamIndicators should be empty array [] if classification is "safe"
+- actionSteps must be exactly 3 clear, practical steps
+- Be specific to Indian context (UPI, Aadhaar, IRCTC, Jio, SBI, etc.)`;
+
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      max_completion_tokens: 2048,
+      messages: [{
+        role: "user",
+        content: [
+          {
+            type: "image_url",
+            image_url: { url: `data:${mimeType};base64,${imageBase64}` }
+          },
+          { type: "text", text: visionPrompt }
+        ]
+      }],
+    });
+
+    const content = response.choices[0]?.message?.content ?? "{}";
+
     let parsed_result: {
+      extractedText?: string;
       classification: "safe" | "suspicious" | "scam";
       dangerScore: number;
       explanation: string;
@@ -82,19 +202,20 @@ Message to analyze:
       consequenceSimulation: string;
       actionSteps: string[];
     };
+
     try {
       parsed_result = JSON.parse(content);
     } catch {
       const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        throw new Error("Could not parse AI response as JSON");
-      }
+      if (!jsonMatch) throw new Error("Could not parse AI response as JSON");
       parsed_result = JSON.parse(jsonMatch[0]);
     }
 
+    const messageText = parsed_result.extractedText || "[Image screenshot analyzed]";
+
     const record = {
       id: randomUUID(),
-      message,
+      message: messageText,
       classification: parsed_result.classification,
       dangerScore: parsed_result.dangerScore,
       explanation: parsed_result.explanation,
@@ -116,10 +237,44 @@ Message to analyze:
       consequenceSimulation: inserted.consequenceSimulation,
       actionSteps: inserted.actionSteps,
       analyzedAt: inserted.analyzedAt.toISOString(),
+      extractedText: parsed_result.extractedText,
     });
   } catch (error) {
-    req.log?.error({ error }, "Failed to analyze message");
-    res.status(500).json({ error: "Failed to analyze message" });
+    req.log?.error({ error }, "Failed to analyze image");
+    res.status(500).json({ error: "Failed to analyze image" });
+  }
+});
+
+scamRouter.get("/scam/stats", async (req, res) => {
+  try {
+    const [totalResult, byType, byClassification] = await Promise.all([
+      db.select({ count: sql<number>`count(*)::int` }).from(analyses),
+      db
+        .select({
+          scamType: analyses.scamType,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(analyses)
+        .groupBy(analyses.scamType)
+        .orderBy(desc(sql`count(*)`))
+        .limit(10),
+      db
+        .select({
+          classification: analyses.classification,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(analyses)
+        .groupBy(analyses.classification),
+    ]);
+
+    res.json({
+      totalAnalyzed: totalResult[0]?.count ?? 0,
+      byType,
+      byClassification,
+    });
+  } catch (error) {
+    req.log?.error({ error }, "Failed to fetch stats");
+    res.status(500).json({ error: "Failed to fetch stats" });
   }
 });
 
