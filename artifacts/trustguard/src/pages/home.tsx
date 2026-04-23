@@ -194,6 +194,35 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-background pb-20">
+
+      {/* Permanent Cybercrime Helpline Top Banner */}
+      <div className="bg-red-700 text-white text-sm py-2 px-4">
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-center">
+          <span className="flex items-center gap-2 font-semibold">
+            {t.helplineBanner}
+            <a
+              href="tel:1930"
+              className="text-yellow-300 font-extrabold text-base hover:text-yellow-100 transition-colors underline underline-offset-2"
+            >
+              {t.helplineNumber}
+            </a>
+            <span className="text-red-200 font-normal text-xs">({t.helplineTollfree})</span>
+          </span>
+          <span className="hidden sm:inline text-red-400">|</span>
+          <span className="flex items-center gap-2">
+            {t.helplinePortal}
+            <a
+              href="https://cybercrime.gov.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-yellow-300 font-semibold hover:text-yellow-100 transition-colors underline underline-offset-2"
+            >
+              {t.helplinePortalUrl}
+            </a>
+          </span>
+        </div>
+      </div>
+
       <header className="bg-primary text-primary-foreground py-16 px-4 relative overflow-hidden">
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-blue-400 to-transparent pointer-events-none" />
         <div className="max-w-4xl mx-auto relative z-10 text-center">
@@ -537,22 +566,41 @@ export default function Home() {
                   </div>
                 </div>
 
-                {/* Cybercrime Report Button */}
+                {/* Cybercrime Report Section */}
                 {result.classification !== "safe" && (
-                  <div className="pt-2 border-t">
-                    <a
-                      href="https://cybercrime.gov.in"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="button-report-cybercrime"
-                      className="w-full flex items-center justify-center gap-2 bg-destructive hover:bg-destructive/90 text-white font-bold py-4 px-6 rounded-xl transition-colors shadow-lg text-base"
-                    >
-                      <ExternalLink className="w-5 h-5" />
-                      {t.reportToCybercrime}
-                    </a>
-                    <p className="text-xs text-center text-muted-foreground mt-2">
-                      Opens cybercrime.gov.in — India's official cybercrime reporting portal
-                    </p>
+                  <div className="pt-2 border-t space-y-3">
+                    <h3 className="font-bold text-lg text-destructive flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5" /> {t.reportScam}
+                    </h3>
+
+                    <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-xl p-4 space-y-4">
+                      <p className="text-sm text-muted-foreground">{t.reportInstructions}</p>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        {/* Call 1930 */}
+                        <a
+                          href="tel:1930"
+                          data-testid="button-call-1930"
+                          className="flex flex-col items-center justify-center gap-1 bg-destructive hover:bg-destructive/90 text-white font-bold py-4 px-4 rounded-xl transition-colors shadow-md text-center"
+                        >
+                          <span className="text-2xl font-extrabold tracking-wider">1930</span>
+                          <span className="text-xs font-normal opacity-90">📞 {t.helplineTollfree}</span>
+                        </a>
+
+                        {/* Online Portal */}
+                        <a
+                          href="https://cybercrime.gov.in"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="button-report-cybercrime"
+                          className="flex flex-col items-center justify-center gap-1 bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 px-4 rounded-xl transition-colors shadow-md text-center"
+                        >
+                          <ExternalLink className="w-5 h-5" />
+                          <span className="text-xs font-semibold">cybercrime.gov.in</span>
+                          <span className="text-xs font-normal opacity-90">🌐 {t.helplineNCPCR}</span>
+                        </a>
+                      </div>
+                    </div>
                   </div>
                 )}
               </CardContent>
