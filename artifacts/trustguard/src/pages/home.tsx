@@ -115,7 +115,11 @@ interface ScamStats {
 export default function Home() {
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<AnalyzeMessageBodyMode>("parent");
-  const [language, setLanguage] = useState<Language>("english");
+  const [language, setLanguage] = useState<Language>(() => {
+    const VALID_LANGUAGES: Language[] = ["english", "hindi", "tamil", "telugu", "bengali"];
+    const stored = localStorage.getItem("trustguard-language") as Language;
+    return VALID_LANGUAGES.includes(stored) ? stored : "english";
+  });
   const [isRecording, setIsRecording] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -144,6 +148,10 @@ export default function Home() {
   );
   const recognitionRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    localStorage.setItem("trustguard-language", language);
+  }, [language]);
 
   useEffect(() => {
     const base = import.meta.env.BASE_URL.replace(/\/$/, "");
