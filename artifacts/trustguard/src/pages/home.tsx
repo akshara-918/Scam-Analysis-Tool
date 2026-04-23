@@ -2,8 +2,63 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "wouter";
 import {
   Shield, ShieldAlert, ShieldCheck, AlertTriangle, Mic, History,
-  CheckCircle2, ChevronRight, Info, ImagePlus, X, ExternalLink, BarChart2, Share2,
+  CheckCircle2, ChevronRight, Info, ImagePlus, X, ExternalLink, BarChart2, Share2, Link2,
 } from "lucide-react";
+
+const SUSPICIOUS_TLDS = [".xyz", ".tk", ".ml", ".ga", ".cf", ".gq", ".pw", ".ru", ".top", ".click", ".loan", ".bid", ".win", ".download", ".stream"];
+const INDIAN_SERVICES = ["sbi", "hdfc", "icici", "pnb", "ubi", "boi", "paytm", "phonepay", "gpay", "npci", "irctc", "aadhaar", "aadhar", "jio", "airtel", "uidai", "incometax"];
+
+function analyzeUrlInstant(url: string): { flags: { text: string; severity: "high" | "medium" }[]; score: number } {
+  if (!url.trim()) return { flags: [], score: 0 };
+  const flags: { text: string; severity: "high" | "medium" }[] = [];
+  let score = 0;
+  try {
+    const fullUrl = url.startsWith("http") ? url : "https://" + url;
+    const u = new URL(fullUrl);
+    const host = u.hostname.toLowerCase();
+    const full = url.toLowerCase();
+    if (u.protocol === "http:") {
+      flags.push({ text: "HTTP (not secure)", severity: "high" });
+      score += 30;
+    }
+    const suspTLD = SUSPICIOUS_TLDS.find((tld) => host.endsWith(tld));
+    if (suspTLD) {
+      flags.push({ text: `Suspicious TLD: ${suspTLD}`, severity: "high" });
+      score += 35;
+    }
+    if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) {
+      flags.push({ text: "IP address used (no domain name)", severity: "high" });
+      score += 40;
+    }
+    const lookalike = INDIAN_SERVICES.find(
+      (svc) => host.includes(svc) && !host.endsWith(`.co.in`) && host !== `${svc}.com` && host !== `www.${svc}.com` && host !== `${svc}.co.in`
+    );
+    if (lookalike) {
+      flags.push({ text: `Possible "${lookalike}" lookalike domain`, severity: "high" });
+      score += 40;
+    }
+    const suspKeywords = ["verify", "update", "login", "kyc", "confirm", "otp", "prize", "claim", "win", "reward", "free"];
+    const foundKw = suspKeywords.find((kw) => full.includes(kw));
+    if (foundKw) {
+      flags.push({ text: `Suspicious keyword in URL: "${foundKw}"`, severity: "medium" });
+      score += 20;
+    }
+    if (url.length > 100) {
+      flags.push({ text: "Unusually long URL", severity: "medium" });
+      score += 15;
+    }
+    if (host.split(".").length > 3) {
+      flags.push({ text: "Multiple subdomains detected", severity: "medium" });
+      score += 15;
+    }
+  } catch {
+    if (url.trim().length > 5) {
+      flags.push({ text: "Could not parse URL structure", severity: "medium" });
+      score += 10;
+    }
+  }
+  return { flags, score: Math.min(score, 100) };
+}
 
 const HIGH_RISK_KEYWORDS = [
   "otp","upi","pin","password","aadhar","aadhaar","pan card","kyc","account blocked",
@@ -68,6 +123,9 @@ export default function Home() {
   const [isImageAnalyzing, setIsImageAnalyzing] = useState(false);
   const [stats, setStats] = useState<ScamStats | null>(null);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+  const [inputTab, setInputTab] = useState<"message" | "url" | "screenshot">("message");
+  const [urlInput, setUrlInput] = useState("");
+  const [isUrlAnalyzing, setIsUrlAnalyzing] = useState(false);
 
   const t = translations[language];
 
@@ -219,7 +277,7 @@ export default function Home() {
     return match?.count ?? 0;
   };
 
-  const isAnalyzing = analyzeMutation.isPending || isImageAnalyzing;
+  const isAnalyzing = analyzeMutation.isPending || isImageAnalyzing || isUrlAnalyzing;
 
   const liveKeywords = useMemo(() => {
     if (message.trim().length < 6) return { high: [], medium: [] };
@@ -238,6 +296,35 @@ export default function Home() {
     );
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank");
+  };
+
+  const urlInstantFlags = useMemo(() => analyzeUrlInstant(urlInput), [urlInput]);
+
+  const handleUrlAnalyze = async () => {
+    const trimmed = urlInput.trim();
+    if (!trimmed) {
+      toast.error((t as any).toastEnterUrl ?? "Please paste a URL to analyze.");
+      return;
+    }
+    setIsUrlAnalyzing(true);
+    setResult(null);
+    try {
+      const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+      const resp = await fetch(`${base}/api/scam/analyze-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: trimmed, mode, language }),
+      });
+      if (!resp.ok) throw new Error("URL analysis failed");
+      const data = await resp.json();
+      setResult(data);
+      queryClient.invalidateQueries({ queryKey: getGetAnalysisHistoryQueryKey() });
+      toast.success(t.toastAnalysisComplete);
+    } catch {
+      toast.error(t.toastAnalysisFailed);
+    } finally {
+      setIsUrlAnalyzing(false);
+    }
   };
 
   return (
@@ -376,73 +463,30 @@ export default function Home() {
           </CardHeader>
 
           <CardContent className="space-y-4">
-            {/* Image Upload Section */}
-            <div className="border-2 border-dashed border-border rounded-xl p-4 space-y-3 bg-muted/30">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                  <ImagePlus className="w-4 h-4" />
-                  {t.orUploadImage}
-                </span>
-                {imageFile && (
-                  <button onClick={clearImage} className="text-xs text-muted-foreground hover:text-destructive flex items-center gap-1">
-                    <X className="w-3 h-3" /> Remove
-                  </button>
-                )}
-              </div>
-
-              {imagePreview ? (
-                <div className="relative">
-                  <img
-                    src={imagePreview}
-                    alt="Screenshot to analyze"
-                    className="max-h-48 rounded-lg object-contain w-full border border-border bg-white"
-                  />
-                  <div className="mt-2 flex items-center gap-2 text-sm text-green-600 font-medium">
-                    <CheckCircle2 className="w-4 h-4" />
-                    {t.imageSelected}
-                  </div>
-                </div>
-              ) : (
+            {/* Input Tabs */}
+            <div className="flex gap-1 bg-muted rounded-xl p-1">
+              {([
+                { id: "message", icon: "💬", label: (t as any).inputTabMessage ?? "💬 Message" },
+                { id: "url", icon: "🔗", label: (t as any).inputTabUrl ?? "🔗 URL / Link" },
+                { id: "screenshot", icon: "📷", label: (t as any).inputTabScreenshot ?? "📷 Screenshot" },
+              ] as const).map((tab) => (
                 <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full py-6 flex flex-col items-center gap-2 rounded-lg border-2 border-dashed border-primary/30 hover:border-primary/60 hover:bg-primary/5 transition-all text-primary/70 hover:text-primary"
-                  data-testid="button-upload-image"
+                  key={tab.id}
+                  onClick={() => { setInputTab(tab.id); setResult(null); }}
+                  className={cn(
+                    "flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold transition-all",
+                    inputTab === tab.id
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
                 >
-                  <ImagePlus className="w-8 h-8" />
-                  <span className="text-sm font-semibold">{t.uploadScreenshot}</span>
-                  <span className="text-xs text-muted-foreground">PNG, JPG, JPEG up to 10MB</span>
+                  {tab.label}
                 </button>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                onChange={handleImageSelect}
-                className="hidden"
-                data-testid="input-image-file"
-              />
+              ))}
             </div>
 
-            {imageFile ? (
-              <Button
-                size="lg"
-                className="w-full text-lg h-14 font-bold shadow-lg bg-violet-600 hover:bg-violet-700"
-                onClick={handleImageAnalyze}
-                disabled={isAnalyzing}
-                data-testid="button-analyze-image"
-              >
-                {isImageAnalyzing ? (
-                  <span className="flex items-center gap-2">
-                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    {t.analyzingThreat}
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <ImagePlus className="w-6 h-6" /> {t.analyzeScreenshot}
-                  </span>
-                )}
-              </Button>
-            ) : (
+            {/* Tab: Message */}
+            {inputTab === "message" && (
               <>
                 <div className="space-y-2">
                   <label className="text-sm font-semibold flex items-center justify-between">
@@ -553,10 +597,141 @@ export default function Home() {
                 )}
               </>
             )}
+
+            {/* Tab: URL */}
+            {inputTab === "url" && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold flex items-center gap-2">
+                    <Link2 className="w-4 h-4 text-blue-500" />
+                    Paste suspicious URL or link
+                  </label>
+                  <input
+                    type="url"
+                    value={urlInput}
+                    onChange={(e) => setUrlInput(e.target.value)}
+                    placeholder={(t as any).urlPlaceholder ?? "e.g. http://sbi-update.xyz/verify-kyc"}
+                    className="w-full rounded-lg border border-border bg-background px-4 py-3 text-base shadow-inner focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    data-testid="input-url"
+                    onKeyDown={(e) => e.key === "Enter" && handleUrlAnalyze()}
+                  />
+                </div>
+
+                {/* Instant URL Scan */}
+                {urlInput.trim().length > 5 && (
+                  <div className={cn(
+                    "rounded-xl border p-3 space-y-2 transition-all duration-300",
+                    urlInstantFlags.flags.some(f => f.severity === "high")
+                      ? "bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800"
+                      : urlInstantFlags.flags.length > 0
+                      ? "bg-yellow-50 dark:bg-yellow-950/20 border-yellow-200 dark:border-yellow-800"
+                      : "bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800"
+                  )}>
+                    <div className="flex items-center justify-between">
+                      <span className={cn(
+                        "text-xs font-bold flex items-center gap-1.5",
+                        urlInstantFlags.flags.some(f => f.severity === "high") ? "text-red-600"
+                          : urlInstantFlags.flags.length > 0 ? "text-yellow-600" : "text-green-600"
+                      )}>
+                        {urlInstantFlags.flags.some(f => f.severity === "high") ? "🔴"
+                          : urlInstantFlags.flags.length > 0 ? "🟡" : "🟢"}
+                        {(t as any).urlInstantCheck ?? "Instant URL Scan"}
+                      </span>
+                      <span className={cn(
+                        "text-xs font-bold",
+                        urlInstantFlags.flags.some(f => f.severity === "high") ? "text-red-600"
+                          : urlInstantFlags.flags.length > 0 ? "text-yellow-600" : "text-green-600"
+                      )}>
+                        {urlInstantFlags.score}/100
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-500",
+                          urlInstantFlags.flags.some(f => f.severity === "high") ? "bg-red-500"
+                            : urlInstantFlags.flags.length > 0 ? "bg-yellow-500" : "bg-green-500"
+                        )}
+                        style={{ width: `${urlInstantFlags.score}%` }}
+                      />
+                    </div>
+                    {urlInstantFlags.flags.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {urlInstantFlags.flags.map((f, i) => (
+                          <span
+                            key={i}
+                            className={cn(
+                              "text-[11px] px-2 py-0.5 rounded-full font-semibold border",
+                              f.severity === "high"
+                                ? "bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-700"
+                                : "bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300 border-yellow-200 dark:border-yellow-700"
+                            )}
+                          >
+                            {f.severity === "high" ? "🚨" : "⚠️"} {f.text}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-green-600 dark:text-green-400">
+                        {(t as any).urlCheckSafe ?? "URL appears clean"}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab: Screenshot */}
+            {inputTab === "screenshot" && (
+              <div className="border-2 border-dashed border-border rounded-xl p-4 space-y-3 bg-muted/30">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
+                    <ImagePlus className="w-4 h-4" />
+                    {t.orUploadImage}
+                  </span>
+                  {imageFile && (
+                    <button onClick={clearImage} className="text-xs text-muted-foreground hover:text-destructive flex items-center gap-1">
+                      <X className="w-3 h-3" /> Remove
+                    </button>
+                  )}
+                </div>
+                {imagePreview ? (
+                  <div className="relative">
+                    <img
+                      src={imagePreview}
+                      alt="Screenshot to analyze"
+                      className="max-h-48 rounded-lg object-contain w-full border border-border bg-white"
+                    />
+                    <div className="mt-2 flex items-center gap-2 text-sm text-green-600 font-medium">
+                      <CheckCircle2 className="w-4 h-4" />
+                      {t.imageSelected}
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full py-6 flex flex-col items-center gap-2 rounded-lg border-2 border-dashed border-primary/30 hover:border-primary/60 hover:bg-primary/5 transition-all text-primary/70 hover:text-primary"
+                    data-testid="button-upload-image"
+                  >
+                    <ImagePlus className="w-8 h-8" />
+                    <span className="text-sm font-semibold">{t.uploadScreenshot}</span>
+                    <span className="text-xs text-muted-foreground">PNG, JPG, JPEG up to 10MB</span>
+                  </button>
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  onChange={handleImageSelect}
+                  className="hidden"
+                  data-testid="input-image-file"
+                />
+              </div>
+            )}
           </CardContent>
 
-          {!imageFile && (
-            <CardFooter className="bg-muted/30 pt-6">
+          <CardFooter className="bg-muted/30 pt-6">
+            {inputTab === "message" && (
               <Button
                 size="lg"
                 className="w-full text-lg h-14 font-bold shadow-lg"
@@ -575,8 +750,48 @@ export default function Home() {
                   </span>
                 )}
               </Button>
-            </CardFooter>
-          )}
+            )}
+            {inputTab === "url" && (
+              <Button
+                size="lg"
+                className="w-full text-lg h-14 font-bold shadow-lg bg-blue-600 hover:bg-blue-700"
+                onClick={handleUrlAnalyze}
+                disabled={isAnalyzing || !urlInput.trim()}
+                data-testid="button-analyze-url"
+              >
+                {isUrlAnalyzing ? (
+                  <span className="flex items-center gap-2">
+                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    {t.analyzingThreat}
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <Link2 className="w-6 h-6" /> {(t as any).analyzeUrl ?? "Check URL"}
+                  </span>
+                )}
+              </Button>
+            )}
+            {inputTab === "screenshot" && (
+              <Button
+                size="lg"
+                className="w-full text-lg h-14 font-bold shadow-lg bg-violet-600 hover:bg-violet-700"
+                onClick={handleImageAnalyze}
+                disabled={isAnalyzing || !imageFile}
+                data-testid="button-analyze-image"
+              >
+                {isImageAnalyzing ? (
+                  <span className="flex items-center gap-2">
+                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    {t.analyzingThreat}
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-2">
+                    <ImagePlus className="w-6 h-6" /> {t.analyzeScreenshot}
+                  </span>
+                )}
+              </Button>
+            )}
+          </CardFooter>
         </Card>
 
         {/* Loading State */}

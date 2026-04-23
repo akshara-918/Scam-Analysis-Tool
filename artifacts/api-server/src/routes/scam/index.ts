@@ -254,6 +254,83 @@ Rules:
   }
 });
 
+scamRouter.post("/scam/analyze-url", async (req, res) => {
+  const { url, mode, language } = req.body;
+  if (!url || typeof url !== "string") {
+    res.status(400).json({ error: "URL is required" });
+    return;
+  }
+
+  const stylePrompt = getStylePrompt(mode || "parent");
+  const languageInstruction = getLanguageInstruction(language);
+
+  const prompt = `You are a URL phishing and scam detection expert specializing in Indian cybercrime patterns.
+
+Analyze the following URL/link for phishing, scam, or security risks:
+"${url}"
+
+${stylePrompt}
+${languageInstruction}
+
+Return ONLY valid JSON (no markdown, no code blocks):
+{
+  "classification": "safe" | "suspicious" | "scam",
+  "dangerScore": <0-100>,
+  "explanation": "<detailed explanation of the URL's risk>",
+  "scamIndicators": ["<indicator1>", "<indicator2>", ...],
+  "scamType": "<URL Phishing | Domain Spoofing | Fake Banking Site | Malware Link | Safe URL | etc.>",
+  "consequenceSimulation": "<what may happen if the user visits or shares this URL>",
+  "actionSteps": ["<action 1>", "<action 2>", "<action 3>"]
+}
+
+URL red flags to examine:
+- Domain typosquatting (e.g. sbi-login.xyz instead of sbi.co.in, hdfcbank-update.com instead of hdfcbank.com)
+- HTTP instead of HTTPS for banking/payment/government pages
+- Suspicious TLDs: .xyz, .tk, .ml, .ga, .cf, .gq, .pw, .top, .click, .loan, .bid, .win
+- IP address in URL instead of a proper domain name
+- Very long URLs with excessive query parameters
+- Lookalike domains for Indian banks: SBI, HDFC, ICICI, PNB, BOI, Axis, Kotak, Canara
+- Lookalike domains for Indian services: IRCTC, Paytm, PhonePe, GPay, NPCI, Aadhaar, UAN, EPFO, Jio, Airtel
+- Lookalike domains for Indian government: uidai, incometax, gst, epfo, esic, mca21
+- Suspicious words in URL path: login, verify, update, kyc, confirm, otp, prize, claim, win, reward, free-gift
+- Excessive subdomains designed to mislead: sbi.co.in.malicious.xyz
+- Random alphanumeric domain names with no relation to stated purpose
+
+Rules:
+- dangerScore: 0-20 = Safe, 21-50 = Suspicious, 51-100 = Scam
+- classification must match dangerScore range
+- scamIndicators should be empty array [] if classification is "safe"
+- actionSteps must be exactly 3 clear, practical steps
+- Be specific to Indian context`;
+
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.2,
+      max_tokens: 800,
+    });
+
+    const content = response.choices[0]?.message?.content ?? "{}";
+    const record = await parseAndSaveResult(content, `[URL Analysis] ${url}`);
+
+    res.json({
+      id: record.id,
+      classification: record.classification,
+      dangerScore: record.dangerScore,
+      explanation: record.explanation,
+      scamIndicators: record.scamIndicators,
+      scamType: record.scamType,
+      consequenceSimulation: record.consequenceSimulation,
+      actionSteps: record.actionSteps,
+      analyzedAt: record.analyzedAt.toISOString(),
+    });
+  } catch (error) {
+    req.log?.error({ error }, "Failed to analyze URL");
+    res.status(500).json({ error: "Failed to analyze URL" });
+  }
+});
+
 scamRouter.get("/scam/stats", async (req, res) => {
   try {
     const [totalResult, byType, byClassification] = await Promise.all([
