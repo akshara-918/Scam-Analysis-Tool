@@ -86,7 +86,7 @@ export default function Home() {
     }
 
     setResult(null);
-    analyzeMutation.mutate({ message, mode }, {
+    analyzeMutation.mutate({ data: { message, mode } }, {
       onSuccess: (data) => {
         setResult(data);
         queryClient.invalidateQueries({ queryKey: getGetAnalysisHistoryQueryKey() });
