@@ -25,7 +25,7 @@ export const AnalyzeMessageBody = zod.object({
     .enum(["parent", "student", "professional"])
     .describe("Explanation style for the user"),
   language: zod
-    .enum(["english", "hindi"])
+    .enum(["english", "hindi", "tamil", "telugu", "bengali"])
     .optional()
     .describe("Language for the analysis response"),
 });

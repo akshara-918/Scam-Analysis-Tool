@@ -20,12 +20,24 @@ function getStylePrompt(mode: string): string {
   }
 }
 
+function getLanguageInstruction(language?: string): string {
+  switch (language) {
+    case "hindi":
+      return `IMPORTANT: Respond entirely in Hindi (Devanagari script). All text fields — explanation, scamIndicators, scamType, consequenceSimulation, and actionSteps — must be written in Hindi. Use simple, everyday Hindi that common people can understand.`;
+    case "tamil":
+      return `IMPORTANT: Respond entirely in Tamil script. All text fields — explanation, scamIndicators, scamType, consequenceSimulation, and actionSteps — must be written in Tamil. Use simple, everyday Tamil that common people can understand.`;
+    case "telugu":
+      return `IMPORTANT: Respond entirely in Telugu script. All text fields — explanation, scamIndicators, scamType, consequenceSimulation, and actionSteps — must be written in Telugu. Use simple, everyday Telugu that common people can understand.`;
+    case "bengali":
+      return `IMPORTANT: Respond entirely in Bengali (Bangla script). All text fields — explanation, scamIndicators, scamType, consequenceSimulation, and actionSteps — must be written in Bengali. Use simple, everyday Bengali that common people can understand.`;
+    default:
+      return `Respond in English.`;
+  }
+}
+
 function buildAnalysisPrompt(message: string, mode: string, language?: string): string {
   const stylePrompt = getStylePrompt(mode);
-  const isHindi = language === "hindi";
-  const languageInstruction = isHindi
-    ? `IMPORTANT: Respond entirely in Hindi (Devanagari script). All text fields — explanation, scamIndicators, scamType, consequenceSimulation, and actionSteps — must be written in Hindi. Use simple, everyday Hindi that common people can understand.`
-    : `Respond in English.`;
+  const languageInstruction = getLanguageInstruction(language);
 
   return `You are TrustGuard AI+, an advanced AI Scam Detection Assistant for Indian users. Millions of Indians receive scam messages on WhatsApp, SMS, and email daily.
 
@@ -139,10 +151,7 @@ scamRouter.post("/scam/analyze-image", async (req, res) => {
   }
 
   const stylePrompt = getStylePrompt(mode);
-  const isHindi = language === "hindi";
-  const languageInstruction = isHindi
-    ? `IMPORTANT: Respond entirely in Hindi (Devanagari script). All fields must be written in Hindi.`
-    : `Respond in English.`;
+  const languageInstruction = getLanguageInstruction(language);
 
   const visionPrompt = `You are TrustGuard AI+, an AI scam detection assistant for Indian users.
 

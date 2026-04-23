@@ -102,7 +102,7 @@ components:
           description: Explanation style for the user
         language:
           type: string
-          enum: [english, hindi]
+          enum: [english, hindi, tamil, telugu, bengali]
           description: Language for the analysis response
       required:
         - message

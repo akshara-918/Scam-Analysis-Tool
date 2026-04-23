@@ -30,6 +30,9 @@ export type AnalyzeMessageBodyLanguage =
 export const AnalyzeMessageBodyLanguage = {
   english: "english",
   hindi: "hindi",
+  tamil: "tamil",
+  telugu: "telugu",
+  bengali: "bengali",
 } as const;
 
 export interface AnalyzeMessageBody {

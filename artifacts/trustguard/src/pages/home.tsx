@@ -301,6 +301,33 @@ export default function Home() {
               >
                 हिं
               </button>
+              <button
+                onClick={() => setLanguage("tamil")}
+                className={cn(
+                  "px-4 py-1.5 rounded-full text-sm font-semibold transition-all",
+                  language === "tamil" ? "bg-white text-primary" : "text-blue-100 hover:text-white"
+                )}
+              >
+                தமி
+              </button>
+              <button
+                onClick={() => setLanguage("telugu")}
+                className={cn(
+                  "px-4 py-1.5 rounded-full text-sm font-semibold transition-all",
+                  language === "telugu" ? "bg-white text-primary" : "text-blue-100 hover:text-white"
+                )}
+              >
+                తెలు
+              </button>
+              <button
+                onClick={() => setLanguage("bengali")}
+                className={cn(
+                  "px-4 py-1.5 rounded-full text-sm font-semibold transition-all",
+                  language === "bengali" ? "bg-white text-primary" : "text-blue-100 hover:text-white"
+                )}
+              >
+                বাং
+              </button>
             </div>
 
             <Link
