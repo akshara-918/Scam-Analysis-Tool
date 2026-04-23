@@ -21,11 +21,24 @@ export const AnalyzeMessageBodyMode = {
   professional: "professional",
 } as const;
 
+/**
+ * Language for the analysis response
+ */
+export type AnalyzeMessageBodyLanguage =
+  (typeof AnalyzeMessageBodyLanguage)[keyof typeof AnalyzeMessageBodyLanguage];
+
+export const AnalyzeMessageBodyLanguage = {
+  english: "english",
+  hindi: "hindi",
+} as const;
+
 export interface AnalyzeMessageBody {
   /** The suspicious message to analyze */
   message: string;
   /** Explanation style for the user */
   mode: AnalyzeMessageBodyMode;
+  /** Language for the analysis response */
+  language?: AnalyzeMessageBodyLanguage;
 }
 
 export type AnalysisResultClassification =

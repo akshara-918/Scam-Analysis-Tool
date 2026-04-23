@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AnalyzeMessageBodyLanguage } from "./analyzeMessageBodyLanguage";
 import type { AnalyzeMessageBodyMode } from "./analyzeMessageBodyMode";
 
 export interface AnalyzeMessageBody {
@@ -12,4 +13,6 @@ export interface AnalyzeMessageBody {
   message: string;
   /** Explanation style for the user */
   mode: AnalyzeMessageBodyMode;
+  /** Language for the analysis response */
+  language?: AnalyzeMessageBodyLanguage;
 }

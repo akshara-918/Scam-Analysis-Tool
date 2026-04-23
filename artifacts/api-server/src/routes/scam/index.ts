@@ -5,24 +5,10 @@ import {
   AnalyzeMessageBody,
 } from "@workspace/api-zod";
 import { db } from "@workspace/db";
-import { conversations, messages } from "@workspace/db";
+import { analyses } from "@workspace/db";
+import { desc } from "drizzle-orm";
 
 const scamRouter = Router();
-
-interface AnalysisRecord {
-  id: string;
-  message: string;
-  classification: "safe" | "suspicious" | "scam";
-  dangerScore: number;
-  explanation: string;
-  scamIndicators: string[];
-  scamType: string;
-  consequenceSimulation: string;
-  actionSteps: string[];
-  analyzedAt: Date;
-}
-
-const analysisHistory: AnalysisRecord[] = [];
 
 function getStylePrompt(mode: string): string {
   if (mode === "parent") {
@@ -41,12 +27,19 @@ scamRouter.post("/scam/analyze", async (req, res) => {
     return;
   }
 
-  const { message, mode } = parsed.data;
+  const { message, mode, language } = parsed.data;
   const stylePrompt = getStylePrompt(mode);
+  const isHindi = language === "hindi";
+
+  const languageInstruction = isHindi
+    ? `IMPORTANT: Respond entirely in Hindi (Devanagari script). All text fields — explanation, scamIndicators, scamType, consequenceSimulation, and actionSteps — must be written in Hindi. Use simple, everyday Hindi that common people can understand.`
+    : `Respond in English.`;
 
   const prompt = `You are TrustGuard AI+, an advanced AI Scam Detection Assistant for Indian users. Millions of Indians receive scam messages on WhatsApp, SMS, and email daily.
 
 ${stylePrompt}
+
+${languageInstruction}
 
 Analyze the following message and respond with ONLY a valid JSON object (no markdown, no code blocks, just raw JSON):
 
@@ -80,7 +73,15 @@ Message to analyze:
 
     const content = response.choices[0]?.message?.content ?? "{}";
     
-    let parsed_result: Omit<AnalysisRecord, "id" | "message" | "analyzedAt">;
+    let parsed_result: {
+      classification: "safe" | "suspicious" | "scam";
+      dangerScore: number;
+      explanation: string;
+      scamIndicators: string[];
+      scamType: string;
+      consequenceSimulation: string;
+      actionSteps: string[];
+    };
     try {
       parsed_result = JSON.parse(content);
     } catch {
@@ -91,7 +92,7 @@ Message to analyze:
       parsed_result = JSON.parse(jsonMatch[0]);
     }
 
-    const record: AnalysisRecord = {
+    const record = {
       id: randomUUID(),
       message,
       classification: parsed_result.classification,
@@ -101,24 +102,20 @@ Message to analyze:
       scamType: parsed_result.scamType ?? "Unknown",
       consequenceSimulation: parsed_result.consequenceSimulation ?? "",
       actionSteps: parsed_result.actionSteps ?? [],
-      analyzedAt: new Date(),
     };
 
-    analysisHistory.unshift(record);
-    if (analysisHistory.length > 50) {
-      analysisHistory.pop();
-    }
+    const [inserted] = await db.insert(analyses).values(record).returning();
 
     res.json({
-      id: record.id,
-      classification: record.classification,
-      dangerScore: record.dangerScore,
-      explanation: record.explanation,
-      scamIndicators: record.scamIndicators,
-      scamType: record.scamType,
-      consequenceSimulation: record.consequenceSimulation,
-      actionSteps: record.actionSteps,
-      analyzedAt: record.analyzedAt.toISOString(),
+      id: inserted.id,
+      classification: inserted.classification,
+      dangerScore: inserted.dangerScore,
+      explanation: inserted.explanation,
+      scamIndicators: inserted.scamIndicators,
+      scamType: inserted.scamType,
+      consequenceSimulation: inserted.consequenceSimulation,
+      actionSteps: inserted.actionSteps,
+      analyzedAt: inserted.analyzedAt.toISOString(),
     });
   } catch (error) {
     req.log?.error({ error }, "Failed to analyze message");
@@ -126,17 +123,28 @@ Message to analyze:
   }
 });
 
-scamRouter.get("/scam/history", (_req, res) => {
-  const history = analysisHistory.slice(0, 20).map((r) => ({
-    id: r.id,
-    messagePreview: r.message.length > 80 ? r.message.substring(0, 80) + "..." : r.message,
-    classification: r.classification,
-    dangerScore: r.dangerScore,
-    scamType: r.scamType,
-    analyzedAt: r.analyzedAt.toISOString(),
-  }));
+scamRouter.get("/scam/history", async (req, res) => {
+  try {
+    const rows = await db
+      .select()
+      .from(analyses)
+      .orderBy(desc(analyses.analyzedAt))
+      .limit(50);
 
-  res.json(history);
+    const history = rows.map((r) => ({
+      id: r.id,
+      messagePreview: r.message.length > 80 ? r.message.substring(0, 80) + "..." : r.message,
+      classification: r.classification,
+      dangerScore: r.dangerScore,
+      scamType: r.scamType,
+      analyzedAt: r.analyzedAt.toISOString(),
+    }));
+
+    res.json(history);
+  } catch (error) {
+    req.log?.error({ error }, "Failed to fetch analysis history");
+    res.status(500).json({ error: "Failed to fetch analysis history" });
+  }
 });
 
 export default scamRouter;

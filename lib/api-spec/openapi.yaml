@@ -79,6 +79,10 @@ components:
           type: string
           enum: [parent, student, professional]
           description: Explanation style for the user
+        language:
+          type: string
+          enum: [english, hindi]
+          description: Language for the analysis response
       required:
         - message
         - mode

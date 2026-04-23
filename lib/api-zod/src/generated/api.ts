@@ -24,6 +24,10 @@ export const AnalyzeMessageBody = zod.object({
   mode: zod
     .enum(["parent", "student", "professional"])
     .describe("Explanation style for the user"),
+  language: zod
+    .enum(["english", "hindi"])
+    .optional()
+    .describe("Language for the analysis response"),
 });
 
 export const analyzeMessageResponseDangerScoreMin = 0;

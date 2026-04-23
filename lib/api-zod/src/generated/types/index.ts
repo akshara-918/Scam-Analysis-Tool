@@ -11,5 +11,6 @@ export * from "./analysisHistoryItemClassification";
 export * from "./analysisResult";
 export * from "./analysisResultClassification";
 export * from "./analyzeMessageBody";
+export * from "./analyzeMessageBodyLanguage";
 export * from "./analyzeMessageBodyMode";
 export * from "./healthStatus";

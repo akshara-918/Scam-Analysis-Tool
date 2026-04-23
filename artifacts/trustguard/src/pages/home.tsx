@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Shield, ShieldAlert, ShieldCheck, AlertTriangle, Mic, Send, History, CheckCircle2, ChevronRight, Info } from "lucide-react";
+import { Shield, ShieldAlert, ShieldCheck, AlertTriangle, Mic, History, CheckCircle2, ChevronRight, Info } from "lucide-react";
 import { useAnalyzeMessage, useGetAnalysisHistory, getGetAnalysisHistoryQueryKey, AnalyzeMessageBodyMode, AnalysisResult } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -10,24 +10,28 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Language, translations } from "@/lib/translations";
 
-const MODES: { id: AnalyzeMessageBodyMode; label: string; icon: string; desc: string }[] = [
-  { id: "parent", label: "Parent", icon: "👨‍👩‍👧", desc: "Simple explanations for family" },
-  { id: "student", label: "Student", icon: "🎓", desc: "Focus on jobs & education" },
-  { id: "professional", label: "Professional", icon: "💼", desc: "Focus on finance & business" }
-];
-
-const SUGGESTIONS = [
-  "Your electricity connection will be disconnected tonight at 9 PM due to unpaid bills. Call this number immediately.",
-  "Congratulations! You've won ₹50,000 in the lucky draw. Click here to claim your prize.",
-  "Mom, I lost my phone and I'm using a friend's number. Can you send me ₹5000 urgently?"
-];
+const MODE_ICONS: Record<AnalyzeMessageBodyMode, string> = {
+  parent: "👨‍👩‍👧",
+  student: "🎓",
+  professional: "💼",
+};
 
 export default function Home() {
   const [message, setMessage] = useState("");
   const [mode, setMode] = useState<AnalyzeMessageBodyMode>("parent");
+  const [language, setLanguage] = useState<Language>("english");
   const [isRecording, setIsRecording] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
+
+  const t = translations[language];
+
+  const MODES: { id: AnalyzeMessageBodyMode }[] = [
+    { id: "parent" },
+    { id: "student" },
+    { id: "professional" },
+  ];
 
   const analyzeMutation = useAnalyzeMessage();
   const queryClient = useQueryClient();
@@ -53,18 +57,18 @@ export default function Home() {
       recognitionRef.current.onerror = (event: any) => {
         console.error("Speech recognition error", event.error);
         setIsRecording(false);
-        toast.error("Voice input failed. Please try again.");
+        toast.error(t.toastVoiceFailed);
       };
 
       recognitionRef.current.onend = () => {
         setIsRecording(false);
       };
     }
-  }, []);
+  }, [t]);
 
   const toggleRecording = () => {
     if (!recognitionRef.current) {
-      toast.error("Voice input is not supported in this browser.");
+      toast.error(t.toastVoiceUnsupported);
       return;
     }
 
@@ -75,27 +79,34 @@ export default function Home() {
       setMessage("");
       recognitionRef.current.start();
       setIsRecording(true);
-      toast.info("Listening...");
+      toast.info(t.toastListening);
     }
   };
 
   const handleAnalyze = () => {
     if (!message.trim()) {
-      toast.error("Please enter a message to analyze.");
+      toast.error(t.toastEnterMessage);
       return;
     }
 
     setResult(null);
-    analyzeMutation.mutate({ data: { message, mode } }, {
+    analyzeMutation.mutate({ data: { message, mode, language } }, {
       onSuccess: (data) => {
         setResult(data);
         queryClient.invalidateQueries({ queryKey: getGetAnalysisHistoryQueryKey() });
-        toast.success("Analysis complete");
+        toast.success(t.toastAnalysisComplete);
       },
       onError: () => {
-        toast.error("Failed to analyze message. Please try again.");
+        toast.error(t.toastAnalysisFailed);
       }
     });
+  };
+
+  const classificationLabel = (c: string) => {
+    if (c === "safe") return t.classification.safe;
+    if (c === "suspicious") return t.classification.suspicious;
+    if (c === "scam") return t.classification.scam;
+    return c;
   };
 
   return (
@@ -107,18 +118,43 @@ export default function Home() {
             <Shield className="w-8 h-8 text-blue-200" />
           </div>
           <h1 className="text-4xl md:text-5xl font-extrabold mb-4 tracking-tight">TrustGuard AI+</h1>
-          <p className="text-xl md:text-2xl font-medium text-blue-100 mb-2">India's Intelligent Scam Shield</p>
-          <p className="text-lg text-blue-200/80 uppercase tracking-widest font-semibold text-sm">Detect &rarr; Understand &rarr; Act</p>
+          <p className="text-xl md:text-2xl font-medium text-blue-100 mb-2">{t.tagline}</p>
+          <p className="text-lg text-blue-200/80 uppercase tracking-widest font-semibold text-sm">{t.subTagline}</p>
+
+          <div className="mt-6 inline-flex items-center bg-white/10 rounded-full p-1 ring-1 ring-white/20 gap-1">
+            <button
+              onClick={() => setLanguage("english")}
+              className={cn(
+                "px-4 py-1.5 rounded-full text-sm font-semibold transition-all",
+                language === "english"
+                  ? "bg-white text-primary"
+                  : "text-blue-100 hover:text-white"
+              )}
+            >
+              EN
+            </button>
+            <button
+              onClick={() => setLanguage("hindi")}
+              className={cn(
+                "px-4 py-1.5 rounded-full text-sm font-semibold transition-all",
+                language === "hindi"
+                  ? "bg-white text-primary"
+                  : "text-blue-100 hover:text-white"
+              )}
+            >
+              हिं
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto px-4 -mt-8 relative z-20 space-y-8">
-        
+
         {/* Input Section */}
         <Card className="shadow-xl border-0 ring-1 ring-black/5">
           <CardHeader className="pb-4">
-            <CardTitle className="text-xl font-bold">Who is checking this?</CardTitle>
-            <CardDescription>Select a profile to get tailored advice.</CardDescription>
+            <CardTitle className="text-xl font-bold">{t.whoChecking}</CardTitle>
+            <CardDescription>{t.selectProfile}</CardDescription>
             <div className="grid grid-cols-3 gap-3 pt-4">
               {MODES.map((m) => (
                 <button
@@ -127,13 +163,13 @@ export default function Home() {
                   data-testid={`mode-selector-${m.id}`}
                   className={cn(
                     "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all text-center",
-                    mode === m.id 
-                      ? "border-primary bg-primary/5 text-primary shadow-sm" 
+                    mode === m.id
+                      ? "border-primary bg-primary/5 text-primary shadow-sm"
                       : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-muted"
                   )}
                 >
-                  <span className="text-2xl mb-2">{m.icon}</span>
-                  <span className="font-semibold text-sm">{m.label}</span>
+                  <span className="text-2xl mb-2">{MODE_ICONS[m.id]}</span>
+                  <span className="font-semibold text-sm">{t.modes[m.id].label}</span>
                 </button>
               ))}
             </div>
@@ -142,20 +178,20 @@ export default function Home() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <label className="text-sm font-semibold flex items-center justify-between">
-                <span>Paste the suspicious message</span>
-                <button 
-                  onClick={() => setMessage("")} 
+                <span>{t.pasteMessage}</span>
+                <button
+                  onClick={() => setMessage("")}
                   className="text-xs text-muted-foreground hover:text-foreground"
                   data-testid="button-clear"
                 >
-                  Clear
+                  {t.clear}
                 </button>
               </label>
               <div className="relative">
                 <Textarea
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="e.g. Dear customer, your account will be blocked today..."
+                  placeholder={t.placeholder}
                   className="min-h-[160px] text-lg resize-none pr-12 p-4 shadow-inner"
                   data-testid="input-message"
                 />
@@ -172,22 +208,22 @@ export default function Home() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((sug, idx) => (
-                <Badge 
-                  key={idx} 
-                  variant="secondary" 
+              {t.suggestions.map((sug, idx) => (
+                <Badge
+                  key={idx}
+                  variant="secondary"
                   className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-colors px-3 py-1.5 text-xs font-medium"
                   onClick={() => setMessage(sug)}
                   data-testid={`badge-suggestion-${idx}`}
                 >
-                  Try: {sug.substring(0, 30)}...
+                  {sug.substring(0, 30)}...
                 </Badge>
               ))}
             </div>
           </CardContent>
           <CardFooter className="bg-muted/30 pt-6">
-            <Button 
-              size="lg" 
+            <Button
+              size="lg"
               className="w-full text-lg h-14 font-bold shadow-lg"
               onClick={handleAnalyze}
               disabled={analyzeMutation.isPending || !message.trim()}
@@ -196,11 +232,11 @@ export default function Home() {
               {analyzeMutation.isPending ? (
                 <span className="flex items-center gap-2">
                   <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Analyzing Threat Level...
+                  {t.analyzingThreat}
                 </span>
               ) : (
                 <span className="flex items-center gap-2">
-                  <ShieldAlert className="w-6 h-6" /> Analyze Message
+                  <ShieldAlert className="w-6 h-6" /> {t.analyzeMessage}
                 </span>
               )}
             </Button>
@@ -240,28 +276,28 @@ export default function Home() {
                 {result.classification === 'scam' && <AlertTriangle className="w-12 h-12 shrink-0" />}
                 {result.classification === 'suspicious' && <Info className="w-12 h-12 shrink-0" />}
                 {result.classification === 'safe' && <ShieldCheck className="w-12 h-12 shrink-0" />}
-                
+
                 <div className="flex-1">
                   <div className="flex items-center justify-between mb-2">
                     <h2 className="text-3xl font-extrabold uppercase tracking-tight">
-                      {result.classification}
+                      {classificationLabel(result.classification)}
                     </h2>
                     <Badge variant="outline" className="bg-white/20 text-white border-white/30 text-sm py-1">
                       {result.scamType}
                     </Badge>
                   </div>
-                  
+
                   <div className="space-y-1">
                     <div className="flex justify-between text-sm font-semibold">
-                      <span>Danger Score</span>
+                      <span>{t.dangerScore}</span>
                       <span>{result.dangerScore}/100</span>
                     </div>
-                    <Progress 
-                      value={result.dangerScore} 
+                    <Progress
+                      value={result.dangerScore}
                       className={cn(
                         "h-3 bg-black/20",
                         "[&>div]:bg-white"
-                      )} 
+                      )}
                     />
                   </div>
                 </div>
@@ -270,8 +306,8 @@ export default function Home() {
               <CardContent className="p-6 space-y-8 bg-card">
                 <div className="space-y-3">
                   <h3 className="font-bold text-lg flex items-center gap-2">
-                    <span className="text-2xl">{MODES.find(m => m.id === mode)?.icon}</span>
-                    What this means for you
+                    <span className="text-2xl">{MODE_ICONS[mode]}</span>
+                    {t.whatItMeans}
                   </h3>
                   <p className="text-muted-foreground leading-relaxed text-lg bg-muted/50 p-4 rounded-xl">
                     {result.explanation}
@@ -281,7 +317,7 @@ export default function Home() {
                 <div className="grid md:grid-cols-2 gap-6">
                   <div className="space-y-3">
                     <h3 className="font-bold text-lg text-destructive flex items-center gap-2">
-                      <AlertTriangle className="w-5 h-5" /> Red Flags
+                      <AlertTriangle className="w-5 h-5" /> {t.redFlags}
                     </h3>
                     <ul className="space-y-2">
                       {result.scamIndicators.map((ind, i) => (
@@ -295,7 +331,7 @@ export default function Home() {
 
                   <div className="space-y-3">
                     <h3 className="font-bold text-lg text-primary flex items-center gap-2">
-                      <Info className="w-5 h-5" /> If you trust this...
+                      <Info className="w-5 h-5" /> {t.ifYouTrust}
                     </h3>
                     <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 text-sm text-foreground">
                       {result.consequenceSimulation}
@@ -305,7 +341,7 @@ export default function Home() {
 
                 <div className="space-y-4 pt-4 border-t">
                   <h3 className="font-bold text-xl flex items-center gap-2">
-                    <CheckCircle2 className="w-6 h-6 text-primary" /> Your Action Plan
+                    <CheckCircle2 className="w-6 h-6 text-primary" /> {t.actionPlan}
                   </h3>
                   <div className="space-y-3">
                     {result.actionSteps.map((step, i) => (
@@ -326,9 +362,9 @@ export default function Home() {
         {/* History Section */}
         <div className="pt-8">
           <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-            <History className="w-5 h-5" /> Recent Checks
+            <History className="w-5 h-5" /> {t.recentChecks}
           </h2>
-          
+
           {historyLoading ? (
             <div className="grid gap-3">
               {[1, 2, 3].map(i => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}
@@ -356,7 +392,7 @@ export default function Home() {
                             item.classification === 'suspicious' ? "text-warning border-warning" :
                             "text-success border-success"
                           )}>
-                            {item.classification}
+                            {classificationLabel(item.classification)}
                           </Badge>
                           <span className="text-xs text-muted-foreground truncate">{item.scamType}</span>
                         </div>
@@ -372,7 +408,7 @@ export default function Home() {
             </div>
           ) : (
             <div className="text-center p-8 bg-muted/50 rounded-xl border border-dashed">
-              <p className="text-muted-foreground text-sm">No recent checks found.</p>
+              <p className="text-muted-foreground text-sm">{t.noRecentChecks}</p>
             </div>
           )}
         </div>
