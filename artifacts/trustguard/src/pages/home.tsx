@@ -1,9 +1,31 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Link } from "wouter";
 import {
   Shield, ShieldAlert, ShieldCheck, AlertTriangle, Mic, History,
-  CheckCircle2, ChevronRight, Info, ImagePlus, X, ExternalLink, BarChart2,
+  CheckCircle2, ChevronRight, Info, ImagePlus, X, ExternalLink, BarChart2, Share2,
 } from "lucide-react";
+
+const HIGH_RISK_KEYWORDS = [
+  "otp","upi","pin","password","aadhar","aadhaar","pan card","kyc","account blocked",
+  "suspended","click here","click now","claim now","verify now","limited time",
+  "prize","lottery","winner","won","reward","free gift","lucky draw","jackpot",
+  "urgent","immediately","asap","don't delay","last chance","expire","block",
+  "arrested","police","court","cbdt","income tax notice","refund","cashback offer",
+  "send money","transfer","recharge","₹","rs.","lakh","crore","bitcoin","crypto",
+];
+
+const MEDIUM_RISK_KEYWORDS = [
+  "link","tap","update","confirm","call","payment","bank","loan","job offer",
+  "work from home","part time","earn","investment","profit","double","insurance",
+  "registration","fee","deposit","withdraw","account","number","share","forward",
+];
+
+function detectKeywords(text: string): { high: string[]; medium: string[] } {
+  const lower = text.toLowerCase();
+  const high = HIGH_RISK_KEYWORDS.filter((k) => lower.includes(k));
+  const medium = MEDIUM_RISK_KEYWORDS.filter((k) => lower.includes(k) && !high.includes(k));
+  return { high, medium };
+}
 import {
   useAnalyzeMessage, useGetAnalysisHistory, useGetAnalysisById, getGetAnalysisHistoryQueryKey,
   AnalyzeMessageBodyMode, AnalysisResult,
@@ -198,6 +220,25 @@ export default function Home() {
   };
 
   const isAnalyzing = analyzeMutation.isPending || isImageAnalyzing;
+
+  const liveKeywords = useMemo(() => {
+    if (message.trim().length < 6) return { high: [], medium: [] };
+    return detectKeywords(message);
+  }, [message]);
+
+  const liveScore = Math.min(100, liveKeywords.high.length * 18 + liveKeywords.medium.length * 7);
+
+  const handleWhatsAppShare = () => {
+    if (!result) return;
+    const text = (t as any).shareWhatsAppMessage(
+      result.classification,
+      result.dangerScore,
+      result.scamType,
+      result.scamIndicators,
+    );
+    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank");
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-background pb-20">
@@ -420,6 +461,69 @@ export default function Home() {
                     </Badge>
                   ))}
                 </div>
+
+                {/* Live Risk Detector */}
+                {message.trim().length >= 6 && (
+                  <div
+                    className={cn(
+                      "rounded-xl border p-3 space-y-2 transition-all duration-300",
+                      liveKeywords.high.length > 0
+                        ? "bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800"
+                        : liveKeywords.medium.length > 0
+                        ? "bg-yellow-50 dark:bg-yellow-950/20 border-yellow-200 dark:border-yellow-800"
+                        : "bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800"
+                    )}
+                    data-testid="live-risk-detector"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className={cn(
+                        "text-xs font-bold flex items-center gap-1.5",
+                        liveKeywords.high.length > 0 ? "text-red-600" :
+                        liveKeywords.medium.length > 0 ? "text-yellow-600" : "text-green-600"
+                      )}>
+                        {liveKeywords.high.length > 0 ? "🔴" :
+                         liveKeywords.medium.length > 0 ? "🟡" : "🟢"}
+                        {t.liveDetector}
+                      </span>
+                      <span className={cn(
+                        "text-xs font-bold",
+                        liveKeywords.high.length > 0 ? "text-red-600" :
+                        liveKeywords.medium.length > 0 ? "text-yellow-600" : "text-green-600"
+                      )}>
+                        {liveScore}/100
+                      </span>
+                    </div>
+
+                    {/* Mini live score bar */}
+                    <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all duration-500",
+                          liveKeywords.high.length > 0 ? "bg-red-500" :
+                          liveKeywords.medium.length > 0 ? "bg-yellow-500" : "bg-green-500"
+                        )}
+                        style={{ width: `${liveScore}%` }}
+                      />
+                    </div>
+
+                    {(liveKeywords.high.length > 0 || liveKeywords.medium.length > 0) ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {liveKeywords.high.map((kw) => (
+                          <span key={kw} className="text-[11px] bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-700 px-2 py-0.5 rounded-full font-semibold">
+                            🚨 {kw}
+                          </span>
+                        ))}
+                        {liveKeywords.medium.map((kw) => (
+                          <span key={kw} className="text-[11px] bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300 border border-yellow-200 dark:border-yellow-700 px-2 py-0.5 rounded-full font-semibold">
+                            ⚠️ {kw}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-green-600 dark:text-green-400">{t.liveDetectorClean}</p>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </CardContent>
@@ -572,6 +676,21 @@ export default function Home() {
                     ))}
                   </div>
                 </div>
+
+                {/* WhatsApp Share Warning */}
+                {result.classification !== "safe" && (
+                  <div className="pt-2 border-t">
+                    <button
+                      onClick={handleWhatsAppShare}
+                      data-testid="button-whatsapp-share"
+                      className="w-full flex items-center justify-center gap-3 bg-[#25D366] hover:bg-[#20BA5A] text-white font-bold py-4 px-6 rounded-xl transition-colors shadow-lg text-base"
+                    >
+                      <Share2 className="w-5 h-5" />
+                      {t.shareWhatsApp}
+                    </button>
+                    <p className="text-xs text-center text-muted-foreground mt-2">{t.shareWhatsAppHint}</p>
+                  </div>
+                )}
 
                 {/* Cybercrime Report Section */}
                 {result.classification !== "safe" && (

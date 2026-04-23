@@ -58,6 +58,14 @@ export const translations = {
     helplineNCPCR: "National Cyber Crime Reporting Portal",
     reportScam: "Report This Scam",
     reportInstructions: "Call 1930 or visit cybercrime.gov.in to file an official complaint. Keep this analysis as evidence.",
+    liveDetector: "Live Risk Detector",
+    liveDetectorClean: "No suspicious keywords detected yet.",
+    liveDetectorHigh: "High-risk keywords detected!",
+    liveDetectorMedium: "Suspicious keywords found",
+    shareWhatsApp: "📲 Warn Family on WhatsApp",
+    shareWhatsAppHint: "Share this scam warning instantly",
+    shareWhatsAppMessage: (classification: string, score: number, scamType: string, indicators: string[]) =>
+      `⚠️ *SCAM ALERT from TrustGuard AI+* ⚠️\n\n🚨 *Result: ${classification.toUpperCase()}*\n📊 Danger Score: ${score}/100\n📋 Type: ${scamType}\n\n🔴 *Red Flags:*\n${indicators.slice(0, 3).map(i => `• ${i}`).join("\n")}\n\n⚡ Do NOT click any links or share OTP/UPI PIN.\n📞 Report to Cybercrime: *1930*\n🌐 cybercrime.gov.in\n\n_Analyzed by TrustGuard AI+ — India's Scam Shield_`,
   },
   hindi: {
     tagline: "भारत की बुद्धिमान घोटाला-रोधी ढाल",
@@ -116,6 +124,14 @@ export const translations = {
     helplineNCPCR: "राष्ट्रीय साइबर अपराध रिपोर्टिंग पोर्टल",
     reportScam: "इस घोटाले की रिपोर्ट करें",
     reportInstructions: "1930 पर कॉल करें या cybercrime.gov.in पर जाकर आधिकारिक शिकायत दर्ज करें। इस विश्लेषण को साक्ष्य के रूप में रखें।",
+    liveDetector: "लाइव जोखिम पहचानकर्ता",
+    liveDetectorClean: "अभी तक कोई संदिग्ध शब्द नहीं मिले।",
+    liveDetectorHigh: "उच्च जोखिम वाले शब्द मिले!",
+    liveDetectorMedium: "संदिग्ध शब्द पाए गए",
+    shareWhatsApp: "📲 परिवार को WhatsApp पर चेतावनी दें",
+    shareWhatsAppHint: "यह घोटाला चेतावनी तुरंत शेयर करें",
+    shareWhatsAppMessage: (classification: string, score: number, scamType: string, indicators: string[]) =>
+      `⚠️ *TrustGuard AI+ से घोटाला चेतावनी* ⚠️\n\n🚨 *परिणाम: ${classification.toUpperCase()}*\n📊 खतरा स्कोर: ${score}/100\n📋 प्रकार: ${scamType}\n\n🔴 *खतरे के संकेत:*\n${indicators.slice(0, 3).map(i => `• ${i}`).join("\n")}\n\n⚡ कोई भी लिंक पर क्लिक न करें या OTP/UPI PIN शेयर न करें।\n📞 साइबर अपराध हेल्पलाइन: *1930*\n🌐 cybercrime.gov.in\n\n_TrustGuard AI+ द्वारा जाँचा गया — भारत की घोटाला रोधी ढाल_`,
   },
 } as const satisfies Record<Language, object>;
 
