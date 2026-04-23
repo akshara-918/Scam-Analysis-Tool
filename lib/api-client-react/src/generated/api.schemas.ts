@@ -8,3 +8,65 @@
 export interface HealthStatus {
   status: string;
 }
+
+/**
+ * Explanation style for the user
+ */
+export type AnalyzeMessageBodyMode =
+  (typeof AnalyzeMessageBodyMode)[keyof typeof AnalyzeMessageBodyMode];
+
+export const AnalyzeMessageBodyMode = {
+  parent: "parent",
+  student: "student",
+  professional: "professional",
+} as const;
+
+export interface AnalyzeMessageBody {
+  /** The suspicious message to analyze */
+  message: string;
+  /** Explanation style for the user */
+  mode: AnalyzeMessageBodyMode;
+}
+
+export type AnalysisResultClassification =
+  (typeof AnalysisResultClassification)[keyof typeof AnalysisResultClassification];
+
+export const AnalysisResultClassification = {
+  safe: "safe",
+  suspicious: "suspicious",
+  scam: "scam",
+} as const;
+
+export interface AnalysisResult {
+  id: string;
+  classification: AnalysisResultClassification;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  dangerScore: number;
+  explanation: string;
+  scamIndicators: string[];
+  scamType: string;
+  consequenceSimulation: string;
+  actionSteps: string[];
+  analyzedAt: string;
+}
+
+export type AnalysisHistoryItemClassification =
+  (typeof AnalysisHistoryItemClassification)[keyof typeof AnalysisHistoryItemClassification];
+
+export const AnalysisHistoryItemClassification = {
+  safe: "safe",
+  suspicious: "suspicious",
+  scam: "scam",
+} as const;
+
+export interface AnalysisHistoryItem {
+  id: string;
+  messagePreview: string;
+  classification: AnalysisHistoryItemClassification;
+  dangerScore: number;
+  scamType: string;
+  analyzedAt: string;
+}

@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: scam
+    description: Scam detection operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,40 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /scam/analyze:
+    post:
+      operationId: analyzeMessage
+      tags: [scam]
+      summary: Analyze a message for scam indicators
+      description: Analyzes a suspicious message and returns classification, danger score, and explanation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeMessageBody"
+      responses:
+        "200":
+          description: Analysis result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisResult"
+  /scam/history:
+    get:
+      operationId: getAnalysisHistory
+      tags: [scam]
+      summary: Get recent analysis history
+      description: Returns recent message analyses for the session
+      responses:
+        "200":
+          description: List of recent analyses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AnalysisHistoryItem"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +69,79 @@ components:
           type: string
       required:
         - status
-
+    AnalyzeMessageBody:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The suspicious message to analyze
+        mode:
+          type: string
+          enum: [parent, student, professional]
+          description: Explanation style for the user
+      required:
+        - message
+        - mode
+    AnalysisResult:
+      type: object
+      properties:
+        id:
+          type: string
+        classification:
+          type: string
+          enum: [safe, suspicious, scam]
+        dangerScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        explanation:
+          type: string
+        scamIndicators:
+          type: array
+          items:
+            type: string
+        scamType:
+          type: string
+        consequenceSimulation:
+          type: string
+        actionSteps:
+          type: array
+          items:
+            type: string
+        analyzedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - classification
+        - dangerScore
+        - explanation
+        - scamIndicators
+        - scamType
+        - consequenceSimulation
+        - actionSteps
+        - analyzedAt
+    AnalysisHistoryItem:
+      type: object
+      properties:
+        id:
+          type: string
+        messagePreview:
+          type: string
+        classification:
+          type: string
+          enum: [safe, suspicious, scam]
+        dangerScore:
+          type: integer
+        scamType:
+          type: string
+        analyzedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - messagePreview
+        - classification
+        - dangerScore
+        - scamType
+        - analyzedAt

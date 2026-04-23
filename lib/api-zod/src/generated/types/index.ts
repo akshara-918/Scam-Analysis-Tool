@@ -6,4 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./analysisHistoryItem";
+export * from "./analysisHistoryItemClassification";
+export * from "./analysisResult";
+export * from "./analysisResultClassification";
+export * from "./analyzeMessageBody";
+export * from "./analyzeMessageBodyMode";
 export * from "./healthStatus";

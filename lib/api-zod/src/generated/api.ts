@@ -14,3 +14,48 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * Analyzes a suspicious message and returns classification, danger score, and explanation
+ * @summary Analyze a message for scam indicators
+ */
+export const AnalyzeMessageBody = zod.object({
+  message: zod.string().describe("The suspicious message to analyze"),
+  mode: zod
+    .enum(["parent", "student", "professional"])
+    .describe("Explanation style for the user"),
+});
+
+export const analyzeMessageResponseDangerScoreMin = 0;
+export const analyzeMessageResponseDangerScoreMax = 100;
+
+export const AnalyzeMessageResponse = zod.object({
+  id: zod.string(),
+  classification: zod.enum(["safe", "suspicious", "scam"]),
+  dangerScore: zod
+    .number()
+    .min(analyzeMessageResponseDangerScoreMin)
+    .max(analyzeMessageResponseDangerScoreMax),
+  explanation: zod.string(),
+  scamIndicators: zod.array(zod.string()),
+  scamType: zod.string(),
+  consequenceSimulation: zod.string(),
+  actionSteps: zod.array(zod.string()),
+  analyzedAt: zod.coerce.date(),
+});
+
+/**
+ * Returns recent message analyses for the session
+ * @summary Get recent analysis history
+ */
+export const GetAnalysisHistoryResponseItem = zod.object({
+  id: zod.string(),
+  messagePreview: zod.string(),
+  classification: zod.enum(["safe", "suspicious", "scam"]),
+  dangerScore: zod.number(),
+  scamType: zod.string(),
+  analyzedAt: zod.coerce.date(),
+});
+export const GetAnalysisHistoryResponse = zod.array(
+  GetAnalysisHistoryResponseItem,
+);

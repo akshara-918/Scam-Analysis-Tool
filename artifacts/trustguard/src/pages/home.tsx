@@ -1,0 +1,382 @@
+import { useState, useEffect, useRef } from "react";
+import { Shield, ShieldAlert, ShieldCheck, AlertTriangle, Mic, Send, History, CheckCircle2, ChevronRight, Info } from "lucide-react";
+import { useAnalyzeMessage, useGetAnalysisHistory, getGetAnalysisHistoryQueryKey, AnalyzeMessageBodyMode, AnalysisResult } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+
+const MODES: { id: AnalyzeMessageBodyMode; label: string; icon: string; desc: string }[] = [
+  { id: "parent", label: "Parent", icon: "👨‍👩‍👧", desc: "Simple explanations for family" },
+  { id: "student", label: "Student", icon: "🎓", desc: "Focus on jobs & education" },
+  { id: "professional", label: "Professional", icon: "💼", desc: "Focus on finance & business" }
+];
+
+const SUGGESTIONS = [
+  "Your electricity connection will be disconnected tonight at 9 PM due to unpaid bills. Call this number immediately.",
+  "Congratulations! You've won ₹50,000 in the lucky draw. Click here to claim your prize.",
+  "Mom, I lost my phone and I'm using a friend's number. Can you send me ₹5000 urgently?"
+];
+
+export default function Home() {
+  const [message, setMessage] = useState("");
+  const [mode, setMode] = useState<AnalyzeMessageBodyMode>("parent");
+  const [isRecording, setIsRecording] = useState(false);
+  const [result, setResult] = useState<AnalysisResult | null>(null);
+
+  const analyzeMutation = useAnalyzeMessage();
+  const queryClient = useQueryClient();
+  const { data: history, isLoading: historyLoading } = useGetAnalysisHistory();
+
+  const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+      const SpeechRecognition = window.SpeechRecognition || (window as any).webkitSpeechRecognition;
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = true;
+      recognitionRef.current.interimResults = true;
+
+      recognitionRef.current.onresult = (event: any) => {
+        let transcript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        setMessage(transcript);
+      };
+
+      recognitionRef.current.onerror = (event: any) => {
+        console.error("Speech recognition error", event.error);
+        setIsRecording(false);
+        toast.error("Voice input failed. Please try again.");
+      };
+
+      recognitionRef.current.onend = () => {
+        setIsRecording(false);
+      };
+    }
+  }, []);
+
+  const toggleRecording = () => {
+    if (!recognitionRef.current) {
+      toast.error("Voice input is not supported in this browser.");
+      return;
+    }
+
+    if (isRecording) {
+      recognitionRef.current.stop();
+      setIsRecording(false);
+    } else {
+      setMessage("");
+      recognitionRef.current.start();
+      setIsRecording(true);
+      toast.info("Listening...");
+    }
+  };
+
+  const handleAnalyze = () => {
+    if (!message.trim()) {
+      toast.error("Please enter a message to analyze.");
+      return;
+    }
+
+    setResult(null);
+    analyzeMutation.mutate({ message, mode }, {
+      onSuccess: (data) => {
+        setResult(data);
+        queryClient.invalidateQueries({ queryKey: getGetAnalysisHistoryQueryKey() });
+        toast.success("Analysis complete");
+      },
+      onError: () => {
+        toast.error("Failed to analyze message. Please try again.");
+      }
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-background pb-20">
+      <header className="bg-primary text-primary-foreground py-16 px-4 relative overflow-hidden">
+        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-blue-400 to-transparent pointer-events-none" />
+        <div className="max-w-4xl mx-auto relative z-10 text-center">
+          <div className="inline-flex items-center justify-center p-3 bg-white/10 rounded-full mb-6 ring-1 ring-white/20">
+            <Shield className="w-8 h-8 text-blue-200" />
+          </div>
+          <h1 className="text-4xl md:text-5xl font-extrabold mb-4 tracking-tight">TrustGuard AI+</h1>
+          <p className="text-xl md:text-2xl font-medium text-blue-100 mb-2">India's Intelligent Scam Shield</p>
+          <p className="text-lg text-blue-200/80 uppercase tracking-widest font-semibold text-sm">Detect &rarr; Understand &rarr; Act</p>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-4 -mt-8 relative z-20 space-y-8">
+        
+        {/* Input Section */}
+        <Card className="shadow-xl border-0 ring-1 ring-black/5">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-xl font-bold">Who is checking this?</CardTitle>
+            <CardDescription>Select a profile to get tailored advice.</CardDescription>
+            <div className="grid grid-cols-3 gap-3 pt-4">
+              {MODES.map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => setMode(m.id)}
+                  data-testid={`mode-selector-${m.id}`}
+                  className={cn(
+                    "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all text-center",
+                    mode === m.id 
+                      ? "border-primary bg-primary/5 text-primary shadow-sm" 
+                      : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-muted"
+                  )}
+                >
+                  <span className="text-2xl mb-2">{m.icon}</span>
+                  <span className="font-semibold text-sm">{m.label}</span>
+                </button>
+              ))}
+            </div>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-semibold flex items-center justify-between">
+                <span>Paste the suspicious message</span>
+                <button 
+                  onClick={() => setMessage("")} 
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  data-testid="button-clear"
+                >
+                  Clear
+                </button>
+              </label>
+              <div className="relative">
+                <Textarea
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="e.g. Dear customer, your account will be blocked today..."
+                  className="min-h-[160px] text-lg resize-none pr-12 p-4 shadow-inner"
+                  data-testid="input-message"
+                />
+                <Button
+                  size="icon"
+                  variant={isRecording ? "destructive" : "secondary"}
+                  className="absolute bottom-4 right-4 rounded-full shadow-md"
+                  onClick={toggleRecording}
+                  data-testid="button-voice"
+                >
+                  <Mic className={cn("w-5 h-5", isRecording && "animate-pulse")} />
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {SUGGESTIONS.map((sug, idx) => (
+                <Badge 
+                  key={idx} 
+                  variant="secondary" 
+                  className="cursor-pointer hover:bg-primary/10 hover:text-primary transition-colors px-3 py-1.5 text-xs font-medium"
+                  onClick={() => setMessage(sug)}
+                  data-testid={`badge-suggestion-${idx}`}
+                >
+                  Try: {sug.substring(0, 30)}...
+                </Badge>
+              ))}
+            </div>
+          </CardContent>
+          <CardFooter className="bg-muted/30 pt-6">
+            <Button 
+              size="lg" 
+              className="w-full text-lg h-14 font-bold shadow-lg"
+              onClick={handleAnalyze}
+              disabled={analyzeMutation.isPending || !message.trim()}
+              data-testid="button-analyze"
+            >
+              {analyzeMutation.isPending ? (
+                <span className="flex items-center gap-2">
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Analyzing Threat Level...
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <ShieldAlert className="w-6 h-6" /> Analyze Message
+                </span>
+              )}
+            </Button>
+          </CardFooter>
+        </Card>
+
+        {/* Loading State */}
+        {analyzeMutation.isPending && (
+          <Card className="border-0 shadow-lg p-8 space-y-6 animate-pulse">
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-16 w-16 rounded-full" />
+              <div className="space-y-2 flex-1">
+                <Skeleton className="h-6 w-1/3" />
+                <Skeleton className="h-4 w-1/4" />
+              </div>
+            </div>
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </Card>
+        )}
+
+        {/* Results Section */}
+        {result && !analyzeMutation.isPending && (
+          <div className="animate-in fade-in slide-in-from-bottom-8 duration-500">
+            <Card className={cn(
+              "border-2 shadow-xl overflow-hidden transition-colors",
+              result.classification === 'scam' ? "border-destructive/50" :
+              result.classification === 'suspicious' ? "border-warning/50" :
+              "border-success/50"
+            )}>
+              <div className={cn(
+                "p-6 text-white flex items-start gap-4",
+                result.classification === 'scam' ? "bg-destructive" :
+                result.classification === 'suspicious' ? "bg-warning text-warning-foreground" :
+                "bg-success"
+              )}>
+                {result.classification === 'scam' && <AlertTriangle className="w-12 h-12 shrink-0" />}
+                {result.classification === 'suspicious' && <Info className="w-12 h-12 shrink-0" />}
+                {result.classification === 'safe' && <ShieldCheck className="w-12 h-12 shrink-0" />}
+                
+                <div className="flex-1">
+                  <div className="flex items-center justify-between mb-2">
+                    <h2 className="text-3xl font-extrabold uppercase tracking-tight">
+                      {result.classification}
+                    </h2>
+                    <Badge variant="outline" className="bg-white/20 text-white border-white/30 text-sm py-1">
+                      {result.scamType}
+                    </Badge>
+                  </div>
+                  
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-sm font-semibold">
+                      <span>Danger Score</span>
+                      <span>{result.dangerScore}/100</span>
+                    </div>
+                    <Progress 
+                      value={result.dangerScore} 
+                      className={cn(
+                        "h-3 bg-black/20",
+                        "[&>div]:bg-white"
+                      )} 
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <CardContent className="p-6 space-y-8 bg-card">
+                <div className="space-y-3">
+                  <h3 className="font-bold text-lg flex items-center gap-2">
+                    <span className="text-2xl">{MODES.find(m => m.id === mode)?.icon}</span>
+                    What this means for you
+                  </h3>
+                  <p className="text-muted-foreground leading-relaxed text-lg bg-muted/50 p-4 rounded-xl">
+                    {result.explanation}
+                  </p>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-6">
+                  <div className="space-y-3">
+                    <h3 className="font-bold text-lg text-destructive flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5" /> Red Flags
+                    </h3>
+                    <ul className="space-y-2">
+                      {result.scamIndicators.map((ind, i) => (
+                        <li key={i} className="flex items-start gap-2 text-sm bg-destructive/5 text-destructive-foreground p-3 rounded-lg border border-destructive/10">
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-destructive" />
+                          <span>{ind}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h3 className="font-bold text-lg text-primary flex items-center gap-2">
+                      <Info className="w-5 h-5" /> If you trust this...
+                    </h3>
+                    <div className="bg-primary/5 p-4 rounded-xl border border-primary/10 text-sm text-foreground">
+                      {result.consequenceSimulation}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4 pt-4 border-t">
+                  <h3 className="font-bold text-xl flex items-center gap-2">
+                    <CheckCircle2 className="w-6 h-6 text-primary" /> Your Action Plan
+                  </h3>
+                  <div className="space-y-3">
+                    {result.actionSteps.map((step, i) => (
+                      <div key={i} className="flex items-start gap-4 p-4 bg-muted rounded-xl">
+                        <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 font-bold">
+                          {i + 1}
+                        </div>
+                        <p className="font-medium pt-1 text-foreground">{step}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* History Section */}
+        <div className="pt-8">
+          <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+            <History className="w-5 h-5" /> Recent Checks
+          </h2>
+          
+          {historyLoading ? (
+            <div className="grid gap-3">
+              {[1, 2, 3].map(i => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}
+            </div>
+          ) : history && history.length > 0 ? (
+            <div className="grid gap-3">
+              {history.map((item) => (
+                <Card key={item.id} className="overflow-hidden cursor-pointer hover:shadow-md transition-all group" onClick={() => {
+                  setMessage(item.messagePreview);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}>
+                  <div className="flex items-stretch">
+                    <div className={cn(
+                      "w-2 shrink-0 transition-colors",
+                      item.classification === 'scam' ? "bg-destructive" :
+                      item.classification === 'suspicious' ? "bg-warning" :
+                      "bg-success"
+                    )} />
+                    <div className="p-4 flex-1 flex items-center justify-between">
+                      <div className="space-y-1 overflow-hidden pr-4">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className={cn(
+                            "uppercase text-[10px] font-bold",
+                            item.classification === 'scam' ? "text-destructive border-destructive" :
+                            item.classification === 'suspicious' ? "text-warning border-warning" :
+                            "text-success border-success"
+                          )}>
+                            {item.classification}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground truncate">{item.scamType}</span>
+                        </div>
+                        <p className="text-sm font-medium truncate text-foreground">
+                          "{item.messagePreview}"
+                        </p>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center p-8 bg-muted/50 rounded-xl border border-dashed">
+              <p className="text-muted-foreground text-sm">No recent checks found.</p>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

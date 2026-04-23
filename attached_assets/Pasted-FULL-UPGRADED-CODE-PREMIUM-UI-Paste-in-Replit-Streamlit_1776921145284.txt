@@ -1,0 +1,70 @@
+FULL UPGRADED CODE (PREMIUM UI)
+
+👉 Paste in Replit / Streamlit
+
+import streamlit as st
+from openai import OpenAI
+
+client = OpenAI(api_key="YOUR_API_KEY")
+
+st.set_page_config(page_title="TrustGuard AI+", layout="centered")
+
+# Header
+st.markdown("<h1 style='text-align: center;'>🛡️ TrustGuard AI+</h1>", unsafe_allow_html=True)
+st.markdown("<p style='text-align: center;'>Detect → Understand → Act</p>", unsafe_allow_html=True)
+
+# Mode selection
+mode = st.selectbox("Choose User Mode:", ["Parent 👨‍👩‍👧", "Student 🎓", "Professional 💼"])
+
+# Input
+user_input = st.text_area("📩 Paste suspicious message here:")
+
+def get_style(mode):
+    if "Parent" in mode:
+        return "Explain in very simple, warning-focused language like talking to a parent."
+    elif "Student" in mode:
+        return "Explain in clear and educational style."
+    else:
+        return "Explain in concise, professional risk-analysis style."
+
+if st.button("Analyze 🚀"):
+    if user_input:
+        with st.spinner("Analyzing..."):
+            
+            style = get_style(mode)
+
+            prompt = f"""
+You are an advanced AI Scam Detection Assistant for Indian users.
+
+{style}
+
+Analyze the message:
+
+1. Classification: SAFE / SUSPICIOUS / SCAM
+2. Risk Score (0–100)
+3. Explanation
+4. Scam Signals (urgency, fear, reward, link)
+5. Consequence Simulation (what may happen if trusted)
+6. 3 Action Steps user should take
+7. Detect Scam Type (UPI, Job, Lottery, etc.)
+
+Message: {user_input}
+"""
+
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}]
+            )
+
+            output = response.choices[0].message.content
+
+            # Display result
+            st.markdown("## 🔍 Result")
+            st.markdown(output)
+
+            # Fake visual trust meter (simple but effective)
+            st.markdown("### 📊 Trust Meter")
+            st.progress(80)  # you can improve later dynamically
+
+    else:
+        st.warning("Please enter a message.")
